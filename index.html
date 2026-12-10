@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản Lý Công Cá Nhân</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="overlay" class="overlay" onclick="toggleSidebar(false)"></div>
+
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-header">
+      <span class="brand-title">Miso x Foxie</span>
+      <button class="close-btn" onclick="toggleSidebar(false)" aria-label="Đóng menu">&times;</button>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-page="home" onclick="switchPage('home')">
+        <span>Trang chủ</span>
+      </button>
+      <button class="nav-item" data-page="records" onclick="switchPage('records')">
+        <span>Biên bản</span>
+      </button>
+      <button class="nav-item" data-page="timesheet" onclick="switchPage('timesheet')">
+        <span>Bảng tính công</span>
+      </button>
+    </nav>
+  </aside>
+
+  <header class="topbar">
+    <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Mở menu">&#9776;</button>
+    <h1 id="pageTitle" class="topbar-title">Nhân Viên XPhu</h1>
+    <div id="liveClock" class="live-clock"></div>
+  </header>
+
+  <main class="container">
+    <!-- TRANG CHỦ -->
+    <section id="page-home" class="page active">
+      <div class="mode-switch-bar">
+        <button id="tabCheckin" class="mode-btn active" onclick="switchShiftTab('checkin')">Check-in</button>
+        <button id="tabCheckout" class="mode-btn" onclick="switchShiftTab('checkout')">Check-out</button>
+      </div>
+
+      <!-- FORM CHECK-IN -->
+      <form id="checkinForm" class="card form-card" onsubmit="handleCheckinSubmit(event)">
+        <h2 class="card-title">Ghi nhận vào ca (Check-in)</h2>
+
+        <div class="form-group">
+          <label for="ciLocation">Vị trí làm việc</label>
+          <select id="ciLocation" class="input-control">
+            <option value="MusicBox" selected>MusicBox (25k/h)</option>
+            <option value="Photobooth">Photobooth (23k/h)</option>
+          </select>
+        </div>
+
+        <div class="datetime-grid">
+          <div class="form-group">
+            <label for="ciTime">Giờ : Phút</label>
+            <input type="time" id="ciTime" class="input-control" required />
+          </div>
+          <div class="form-group">
+            <label for="ciDate">Ngày / Tháng / Năm</label>
+            <input type="date" id="ciDate" class="input-control" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="ciPhoto">Ảnh minh chứng Check-in (từ thư viện)</label>
+          <input type="file" id="ciPhoto" class="input-file" accept="image/*" onchange="previewImage(this, 'ciPreview')" />
+          <div id="ciPreview" class="image-preview"></div>
+        </div>
+
+        <button type="submit" class="btn-primary">Lưu Check-in</button>
+      </form>
+
+      <!-- FORM CHECK-OUT -->
+      <form id="checkoutForm" class="card form-card hidden" onsubmit="handleCheckoutSubmit(event)">
+        <h2 class="card-title">Ghi nhận tan ca (Check-out)</h2>
+
+        <div id="activeShiftInfo" class="active-shift-banner"></div>
+
+        <div class="form-group">
+          <label for="coLocation">Vị trí làm việc</label>
+          <select id="coLocation" class="input-control">
+            <option value="MusicBox">MusicBox (25k/h)</option>
+            <option value="Photobooth">Photobooth (23k/h)</option>
+          </select>
+        </div>
+
+        <div class="datetime-grid">
+          <div class="form-group">
+            <label for="coTime">Giờ : Phút</label>
+            <input type="time" id="coTime" class="input-control" required />
+          </div>
+          <div class="form-group">
+            <label for="coDate">Ngày / Tháng / Năm</label>
+            <input type="date" id="coDate" class="input-control" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="coPhoto">Ảnh minh chứng Check-out (từ thư viện)</label>
+          <input type="file" id="coPhoto" class="input-file" accept="image/*" onchange="previewImage(this, 'coPreview')" />
+          <div id="coPreview" class="image-preview"></div>
+        </div>
+
+        <button type="submit" class="btn-primary">Lưu Check-out &amp; Tính công</button>
+      </form>
+    </section>
+
+    <!-- BIÊN BẢN -->
+    <section id="page-records" class="page">
+      <form id="recordForm" class="card form-card" onsubmit="handleRecordSubmit(event)">
+        <h2 class="card-title">Lập biên bản vi phạm</h2>
+
+        <div class="form-group">
+          <label for="recName">Họ tên</label>
+          <input type="text" id="recName" class="input-control" placeholder="Nhập họ tên..." required />
+        </div>
+
+        <div class="form-group">
+          <label for="recViolation">Lỗi vi phạm</label>
+          <textarea id="recViolation" class="input-control" rows="3" placeholder="Mô tả lỗi vi phạm..." required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="recDatetime">Ngày giờ vi phạm</label>
+          <input type="datetime-local" id="recDatetime" class="input-control" required />
+        </div>
+
+        <div class="form-group">
+          <label for="recFine">Số tiền bị trừ (VNĐ)</label>
+          <input type="number" id="recFine" class="input-control" min="0" step="1000" placeholder="Ví dụ: 50000" required />
+        </div>
+
+        <button type="submit" class="btn-primary">Lưu biên bản</button>
+      </form>
+
+      <div class="card">
+        <h3 class="card-subtitle">Danh sách biên bản đã lưu</h3>
+        <div id="recordsList" class="records-list"></div>
+      </div>
+    </section>
+
+    <!-- BẢNG TÍNH CÔNG -->
+    <section id="page-timesheet" class="page">
+      <div class="toolbar card">
+        <div class="toolbar-left">
+          <label for="monthFilter">Chọn tháng:</label>
+          <input type="month" id="monthFilter" class="input-control input-compact" onchange="renderTimesheet()" />
+        </div>
+        <button class="btn-export" onclick="exportToExcel()">Xuất file Excel</button>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box">
+          <span class="summary-label">Tổng giờ làm</span>
+          <strong id="totalHoursText" class="summary-value">0.00h</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">Tiền công ca</span>
+          <strong id="grossSalaryText" class="summary-value">0đ</strong>
+        </div>
+        <div class="summary-box">
+          <span class="summary-label">Trừ biên bản</span>
+          <strong id="totalFineText" class="summary-value fine-color">-0đ</strong>
+        </div>
+        <div class="summary-box highlight-box">
+          <span class="summary-label">Thực nhận tháng</span>
+          <strong id="netSalaryText" class="summary-value">0đ</strong>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-responsive">
+          <table class="timesheet-table">
+            <thead>
+              <tr>
+                <th>STT</th>
+                <th>Check-in (Thứ, Ngày Giờ)</th>
+                <th>Ảnh CI</th>
+                <th>Check-out (Thứ, Ngày Giờ)</th>
+                <th>Ảnh CO</th>
+                <th>Vị trí</th>
+                <th>Số giờ</th>
+                <th>Tiền nhận</th>
+                <th>Nhân lương</th>
+                <th>Sửa</th>
+              </tr>
+            </thead>
+            <tbody id="timesheetBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL CẢNH BÁO CHƯA CHECK-OUT -->
+  <div id="alertModal" class="modal hidden">
+    <div class="modal-box">
+      <h3 class="modal-title">Bạn đang có ca chưa Check-out!</h3>
+      <p id="alertModalText" class="modal-text"></p>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeAlertModal()">Đóng</button>
+        <button class="btn-primary" onclick="confirmSwitchToCheckout()">Xác nhận &amp; sang Check-out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CHỈNH SỬA CA LÀM -->
+  <div id="editModal" class="modal hidden">
+    <div class="modal-box">
+      <h3 class="modal-title">Chỉnh sửa ca làm việc</h3>
+      <form id="editShiftForm" onsubmit="saveEditedShift(event)">
+        <input type="hidden" id="editShiftId" />
+        <div class="form-group">
+          <label for="editLocation">Vị trí</label>
+          <select id="editLocation" class="input-control">
+            <option value="MusicBox">MusicBox</option>
+            <option value="Photobooth">Photobooth</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editCiDatetime">Ngày giờ Check-in</label>
+          <input type="datetime-local" id="editCiDatetime" class="input-control" required />
+        </div>
+        <div class="form-group">
+          <label for="editCoDatetime">Ngày giờ Check-out</label>
+          <input type="datetime-local" id="editCoDatetime" class="input-control" required />
+        </div>
+        <div class="form-group">
+          <label for="editMultiplier">Hệ số nhân lương</label>
+          <input type="number" id="editMultiplier" class="input-control" step="0.5" min="0.5" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" onclick="closeEditModal()">Hủy</button>
+          <button type="submit" class="btn-primary">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
