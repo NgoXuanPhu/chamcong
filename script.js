@@ -1,8 +1,15 @@
-const STORAGE_KEYS = {
-  SHIFTS: "sv_shifts_v1",
-  PENDING: "sv_pending_checkin_v1",
-  RECORDS: "sv_records_v1"
+const firebaseConfig = {
+  apiKey: "AIzaSyCW43jcUFH4Py-tnjFNPKI9rMgcx4iviNA",
+  authDomain: "chamcong-212a0.firebaseapp.com",
+  projectId: "chamcong-212a0",
+  storageBucket: "chamcong-212a0.firebasestorage.app",
+  messagingSenderId: "763655777873",
+  appId: "1:763655777873:web:c88e907c72e4e9315bd270",
+  measurementId: "G-TS2JWYQ6Y5"
 };
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
 
 const RATES = {
   MusicBox: 25000,
@@ -13,21 +20,16 @@ const RATES = {
 // Mốc tính tăng ca MusicBox: sau 02:30 (2 giờ 30 phút sáng)
 const MUSICBOX_OT_MINUTES = 2 * 60 + 30;
 
+const PENDING_DOC_REF = db.collection("app_state").doc("pending_checkin");
+const SHIFTS_COL = db.collection("shifts");
+const RECORDS_COL = db.collection("records");
+
+let shiftsCache = [];
+let recordsCache = [];
+let pendingCache = null;
+
 let tempCheckinPhoto = "";
 let tempCheckoutPhoto = "";
-
-function loadJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function saveJSON(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
 
 function getNowParts() {
   const now = new Date();
@@ -62,6 +64,61 @@ function fillRealtimeInputs() {
   document.getElementById("ciTime").value = parts.time;
   document.getElementById("coDate").value = parts.date;
   document.getElementById("coTime").value = parts.time;
+}
+
+/* NÉN ẢNH BẰNG HTML5 CANVAS ĐỂ LƯU TRỰC TIẾP VÀO FIRESTORE */
+function compressImageWithCanvas(file, maxWidth = 800, quality = 0.65) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Không đọc được file ảnh"));
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Không tải được ảnh lên Canvas"));
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const compressedBase64 = canvas.toDataURL("image/jpeg", quality);
+        resolve(compressedBase64);
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ĐỒNG BỘ REALTIME TỪ FIRESTORE */
+function subscribeFirestore() {
+  PENDING_DOC_REF.onSnapshot((doc) => {
+    pendingCache = doc.exists ? doc.data() : null;
+    renderPendingBanner();
+  });
+
+  SHIFTS_COL.orderBy("createdAt", "asc").onSnapshot((snap) => {
+    shiftsCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (document.getElementById("page-timesheet").classList.contains("active")) {
+      renderTimesheet();
+    }
+  });
+
+  RECORDS_COL.orderBy("createdAt", "desc").onSnapshot((snap) => {
+    recordsCache = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (document.getElementById("page-records").classList.contains("active")) {
+      renderRecords();
+    }
+  });
 }
 
 /* SIDEBAR & NAVIGATION */
@@ -100,10 +157,9 @@ function switchPage(pageName) {
 
 /* CHECK-IN / CHECK-OUT TABS */
 function switchShiftTab(tab) {
-  const pending = loadJSON(STORAGE_KEYS.PENDING, null);
-  if (tab === "checkin" && pending) {
+  if (tab === "checkin" && pendingCache) {
     document.getElementById("alertModalText").textContent =
-      `Ca tại ${pending.location} lúc ${pending.checkinTime} (${pending.checkinDate}) chưa được Check-out.`;
+      `Ca tại ${pendingCache.location} lúc ${pendingCache.checkinTime} (${pendingCache.checkinDate}) chưa được Check-out.`;
     document.getElementById("alertModal").classList.remove("hidden");
     return;
   }
@@ -124,14 +180,13 @@ function closeAlertModal() {
 
 function confirmSwitchToCheckout() {
   closeAlertModal();
-  const pending = loadJSON(STORAGE_KEYS.PENDING, null);
   document.getElementById("tabCheckin").classList.remove("active");
   document.getElementById("tabCheckout").classList.add("active");
   document.getElementById("checkinForm").classList.add("hidden");
   document.getElementById("checkoutForm").classList.remove("hidden");
 
-  if (pending && pending.location) {
-    document.getElementById("coLocation").value = pending.location;
+  if (pendingCache && pendingCache.location) {
+    document.getElementById("coLocation").value = pendingCache.location;
   }
   fillRealtimeInputs();
   renderPendingBanner();
@@ -139,16 +194,16 @@ function confirmSwitchToCheckout() {
 
 function renderPendingBanner() {
   const banner = document.getElementById("activeShiftInfo");
-  const pending = loadJSON(STORAGE_KEYS.PENDING, null);
-  if (pending) {
-    banner.textContent = `Đang có ca mở: ${pending.location} — Vào ca lúc ${pending.checkinTime} ngày ${pending.checkinDate}`;
+  if (!banner) return;
+  if (pendingCache) {
+    banner.textContent = `Đang có ca mở: ${pendingCache.location} — Vào ca lúc ${pendingCache.checkinTime} ngày ${pendingCache.checkinDate}`;
   } else {
     banner.textContent = "Chưa có ca Check-in nào đang mở. Bạn vẫn có thể nhập giờ Check-out nếu cần.";
   }
 }
 
-/* XỬ LÝ ẢNH TỪ THƯ VIỆN */
-function previewImage(input, previewId) {
+/* XỬ LÝ & NÉN ẢNH TỪ THƯ VIỆN QUA CANVAS */
+async function previewImage(input, previewId) {
   const file = input.files && input.files[0];
   const container = document.getElementById(previewId);
   if (!file) {
@@ -158,112 +213,127 @@ function previewImage(input, previewId) {
     return;
   }
 
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const dataUrl = e.target.result;
-    container.innerHTML = `<img src="${dataUrl}" alt="Ảnh minh chứng" />`;
-    if (previewId === "ciPreview") tempCheckinPhoto = dataUrl;
-    if (previewId === "coPreview") tempCheckoutPhoto = dataUrl;
-  };
-  reader.readAsDataURL(file);
+  try {
+    const compressed = await compressImageWithCanvas(file, 800, 0.65);
+    container.innerHTML = `<img src="${compressed}" alt="Ảnh minh chứng" />`;
+    if (previewId === "ciPreview") tempCheckinPhoto = compressed;
+    if (previewId === "coPreview") tempCheckoutPhoto = compressed;
+  } catch (err) {
+    console.error(err);
+    alert("Không thể xử lý ảnh này, vui lòng chọn ảnh khác.");
+  }
 }
 
 /* LƯU CHECK-IN */
-function handleCheckinSubmit(e) {
+async function handleCheckinSubmit(e) {
   e.preventDefault();
-  const pending = loadJSON(STORAGE_KEYS.PENDING, null);
-  if (pending) {
+  if (pendingCache) {
     document.getElementById("alertModalText").textContent =
-      `Bạn đã Check-in ca ${pending.location} (${pending.checkinDate} ${pending.checkinTime}) nhưng chưa Check-out. Xác nhận để chuyển sang phần Check-out.`;
+      `Bạn đã Check-in ca ${pendingCache.location} (${pendingCache.checkinDate} ${pendingCache.checkinTime}) nhưng chưa Check-out. Xác nhận để chuyển sang phần Check-out.`;
     document.getElementById("alertModal").classList.remove("hidden");
     return;
   }
 
-  const checkinData = {
-    location: document.getElementById("ciLocation").value,
-    checkinDate: document.getElementById("ciDate").value,
-    checkinTime: document.getElementById("ciTime").value,
-    checkinPhoto: tempCheckinPhoto
-  };
+  const btn = e.target.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  btn.textContent = "Đang lưu...";
 
-  saveJSON(STORAGE_KEYS.PENDING, checkinData);
-  tempCheckinPhoto = "";
-  document.getElementById("ciPhoto").value = "";
-  document.getElementById("ciPreview").innerHTML = "";
+  try {
+    const checkinData = {
+      location: document.getElementById("ciLocation").value,
+      checkinDate: document.getElementById("ciDate").value,
+      checkinTime: document.getElementById("ciTime").value,
+      checkinPhoto: tempCheckinPhoto,
+      createdAt: Date.now()
+    };
 
-  alert("Đã lưu Check-in thành công!");
-  fillRealtimeInputs();
+    await PENDING_DOC_REF.set(checkinData);
+
+    tempCheckinPhoto = "";
+    document.getElementById("ciPhoto").value = "";
+    document.getElementById("ciPreview").innerHTML = "";
+    alert("Đã lưu Check-in lên Firestore!");
+    fillRealtimeInputs();
+  } catch (err) {
+    console.error(err);
+    alert("Lỗi khi lưu Check-in. Kiểm tra lại Firestore Database!");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Lưu Check-in";
+  }
 }
 
 /* LƯU CHECK-OUT */
-function handleCheckoutSubmit(e) {
+async function handleCheckoutSubmit(e) {
   e.preventDefault();
-  const pending = loadJSON(STORAGE_KEYS.PENDING, null);
-  const coDate = document.getElementById("coDate").value;
-  const coTime = document.getElementById("coTime").value;
-  const coLocation = document.getElementById("coLocation").value;
+  const btn = e.target.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  btn.textContent = "Đang lưu...";
 
-  const shift = {
-    id: Date.now().toString(),
-    location: pending ? pending.location || coLocation : coLocation,
-    checkinDate: pending ? pending.checkinDate : coDate,
-    checkinTime: pending ? pending.checkinTime : coTime,
-    checkinPhoto: pending ? pending.checkinPhoto : "",
-    checkoutDate: coDate,
-    checkoutTime: coTime,
-    checkoutPhoto: tempCheckoutPhoto,
-    multiplier: 1
-  };
+  try {
+    const coDate = document.getElementById("coDate").value;
+    const coTime = document.getElementById("coTime").value;
+    const coLocation = document.getElementById("coLocation").value;
 
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []);
-  shifts.push(shift);
-  saveJSON(STORAGE_KEYS.SHIFTS, shifts);
-  localStorage.removeItem(STORAGE_KEYS.PENDING);
+    const shift = {
+      location: pendingCache ? pendingCache.location || coLocation : coLocation,
+      checkinDate: pendingCache ? pendingCache.checkinDate : coDate,
+      checkinTime: pendingCache ? pendingCache.checkinTime : coTime,
+      checkinPhoto: pendingCache ? pendingCache.checkinPhoto || "" : "",
+      checkoutDate: coDate,
+      checkoutTime: coTime,
+      checkoutPhoto: tempCheckoutPhoto,
+      multiplier: 1,
+      createdAt: Date.now()
+    };
 
-  tempCheckoutPhoto = "";
-  document.getElementById("coPhoto").value = "";
-  document.getElementById("coPreview").innerHTML = "";
+    await SHIFTS_COL.add(shift);
+    await PENDING_DOC_REF.delete().catch(() => {});
 
-  alert("Đã lưu Check-out và cập nhật Bảng tính công!");
-  switchPage("timesheet");
+    tempCheckoutPhoto = "";
+    document.getElementById("coPhoto").value = "";
+    document.getElementById("coPreview").innerHTML = "";
+    alert("Đã lưu Check-out lên Firestore!");
+    switchPage("timesheet");
+  } catch (err) {
+    console.error(err);
+    alert("Lỗi khi lưu Check-out. Kiểm tra lại Firestore Database!");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Lưu Check-out & Tính công";
+  }
 }
 
 /* BIÊN BẢN */
-function handleRecordSubmit(e) {
+async function handleRecordSubmit(e) {
   e.preventDefault();
   const record = {
-    id: Date.now().toString(),
     name: document.getElementById("recName").value.trim(),
     violation: document.getElementById("recViolation").value.trim(),
     datetime: document.getElementById("recDatetime").value,
-    fine: Number(document.getElementById("recFine").value) || 0
+    fine: Number(document.getElementById("recFine").value) || 0,
+    createdAt: Date.now()
   };
 
-  const records = loadJSON(STORAGE_KEYS.RECORDS, []);
-  records.unshift(record);
-  saveJSON(STORAGE_KEYS.RECORDS, records);
-
+  await RECORDS_COL.add(record);
   e.target.reset();
   document.getElementById("recDatetime").value = getNowParts().datetimeLocal;
-  renderRecords();
 }
 
 function renderRecords() {
   const listEl = document.getElementById("recordsList");
-  const records = loadJSON(STORAGE_KEYS.RECORDS, []);
-
-  if (!records.length) {
+  if (!recordsCache.length) {
     listEl.innerHTML = `<p class="record-meta">Chưa có biên bản nào.</p>`;
     return;
   }
 
-  listEl.innerHTML = records
+  listEl.innerHTML = recordsCache
     .map(
       (r) => `
       <div class="record-item">
         <div>
           <strong>${escapeHtml(r.name)}</strong> — <span>${escapeHtml(r.violation)}</span>
-          <div class="record-meta">Thời gian: ${r.datetime.replace("T", " ")}</div>
+          <div class="record-meta">Thời gian: ${(r.datetime || "").replace("T", " ")}</div>
         </div>
         <div class="record-fine">-${formatMoney(r.fine)}</div>
       </div>
@@ -292,7 +362,6 @@ function calculateShiftPay(shift) {
   if (shift.location === "Photobooth") {
     basePay = hours * RATES.Photobooth;
   } else {
-    // MusicBox: 25k/h thường, sau 02:30 sáng là 30k/h
     let normalMins = 0;
     let otMins = 0;
     const stepMins = 1;
@@ -326,12 +395,8 @@ function formatDayAndDatetime(dateStr, timeStr) {
 
 function renderTimesheet() {
   const monthVal = document.getElementById("monthFilter").value || getNowParts().month;
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []).filter((s) =>
-    (s.checkinDate || "").startsWith(monthVal)
-  );
-  const records = loadJSON(STORAGE_KEYS.RECORDS, []).filter((r) =>
-    (r.datetime || "").startsWith(monthVal)
-  );
+  const shifts = shiftsCache.filter((s) => (s.checkinDate || "").startsWith(monthVal));
+  const records = recordsCache.filter((r) => (r.datetime || "").startsWith(monthVal));
 
   const tbody = document.getElementById("timesheetBody");
   let totalHours = 0;
@@ -386,19 +451,12 @@ function renderTimesheet() {
   document.getElementById("netSalaryText").textContent = formatMoney(netPay);
 }
 
-function changeMultiplier(id, value) {
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []);
-  const target = shifts.find((s) => s.id === id);
-  if (target) {
-    target.multiplier = Number(value) || 1;
-    saveJSON(STORAGE_KEYS.SHIFTS, shifts);
-    renderTimesheet();
-  }
+async function changeMultiplier(id, value) {
+  await SHIFTS_COL.doc(id).update({ multiplier: Number(value) || 1 });
 }
 
 function openEditModal(id) {
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []);
-  const shift = shifts.find((s) => s.id === id);
+  const shift = shiftsCache.find((s) => s.id === id);
   if (!shift) return;
 
   document.getElementById("editShiftId").value = shift.id;
@@ -413,7 +471,7 @@ function closeEditModal() {
   document.getElementById("editModal").classList.add("hidden");
 }
 
-function saveEditedShift(e) {
+async function saveEditedShift(e) {
   e.preventDefault();
   const id = document.getElementById("editShiftId").value;
   const ciVal = document.getElementById("editCiDatetime").value;
@@ -421,20 +479,16 @@ function saveEditedShift(e) {
   const [ciDate, ciTime] = ciVal.split("T");
   const [coDate, coTime] = coVal.split("T");
 
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []);
-  const shift = shifts.find((s) => s.id === id);
-  if (shift) {
-    shift.location = document.getElementById("editLocation").value;
-    shift.checkinDate = ciDate;
-    shift.checkinTime = ciTime;
-    shift.checkoutDate = coDate;
-    shift.checkoutTime = coTime;
-    shift.multiplier = Number(document.getElementById("editMultiplier").value) || 1;
-    saveJSON(STORAGE_KEYS.SHIFTS, shifts);
-  }
+  await SHIFTS_COL.doc(id).update({
+    location: document.getElementById("editLocation").value,
+    checkinDate: ciDate,
+    checkinTime: ciTime,
+    checkoutDate: coDate,
+    checkoutTime: coTime,
+    multiplier: Number(document.getElementById("editMultiplier").value) || 1
+  });
 
   closeEditModal();
-  renderTimesheet();
 }
 
 function viewPhoto(src) {
@@ -447,9 +501,7 @@ function viewPhoto(src) {
 /* XUẤT EXCEL (.CSV CÓ BOM TIẾNG VIỆT) */
 function exportToExcel() {
   const monthVal = document.getElementById("monthFilter").value || getNowParts().month;
-  const shifts = loadJSON(STORAGE_KEYS.SHIFTS, []).filter((s) =>
-    (s.checkinDate || "").startsWith(monthVal)
-  );
+  const shifts = shiftsCache.filter((s) => (s.checkinDate || "").startsWith(monthVal));
 
   const rows = [
     ["STT", "Check-in", "Check-out", "Vị trí", "Số giờ", "Hệ số nhân", "Tiền nhận (VNĐ)"]
@@ -511,7 +563,7 @@ document.addEventListener("DOMContentLoaded", () => {
   updateClock();
   setInterval(updateClock, 1000);
   fillRealtimeInputs();
-  renderPendingBanner();
   document.getElementById("monthFilter").value = getNowParts().month;
   document.getElementById("recDatetime").value = getNowParts().datetimeLocal;
+  subscribeFirestore();
 });
