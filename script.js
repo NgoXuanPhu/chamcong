@@ -435,12 +435,7 @@ function renderTimesheet() {
                 <option value="2" ${Number(s.multiplier) === 2 ? "selected" : ""}>x2</option>
               </select>
             </td>
-            <td>
-              <div class="action-group">
-                <button class="edit-btn" onclick="openEditModal('${s.id}')">Sửa</button>
-                <button class="delete-btn" onclick="deleteShift('${s.id}')">Xóa</button>
-              </div>
-            </td>
+            <td><button class="edit-btn" onclick="openEditModal('${s.id}')">Sửa</button></td>
           </tr>
         `;
       })
@@ -494,21 +489,6 @@ async function saveEditedShift(e) {
   });
 
   closeEditModal();
-}
-async function deleteShift(id) {
-  const shift = shiftsCache.find((s) => s.id === id);
-  const label = shift
-    ? `${shift.location} (${shift.checkinDate} ${shift.checkinTime})`
-    : "ca làm này";
-
-  if (!confirm(`Bạn có chắc muốn xóa ${label} không?`)) return;
-
-  try {
-    await SHIFTS_COL.doc(id).delete();
-  } catch (err) {
-    console.error(err);
-    alert("Lỗi khi xóa ca làm trên Firestore!");
-  }
 }
 
 function viewPhoto(src) {

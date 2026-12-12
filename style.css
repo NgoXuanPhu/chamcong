@@ -517,23 +517,3 @@ body {
     grid-template-columns: 1fr;
   }
 }
-.action-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.delete-btn {
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(244, 63, 94, 0.6);
-  background: rgba(244, 63, 94, 0.16);
-  color: #fda4af;
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.delete-btn:hover {
-  background: rgba(244, 63, 94, 0.3);
-  color: #fff;
-}

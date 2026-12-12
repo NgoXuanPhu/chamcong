@@ -1,0 +1,23 @@
+{
+  "name": "Quản Lý Công XuanPhuu",
+  "short_name": "Chấm Công",
+  "description": "Ghi nhận check-in, check-out, biên bản và tính công cá nhân",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09070d",
+  "theme_color": "#130f1d",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
