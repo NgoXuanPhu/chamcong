@@ -18,8 +18,7 @@ const RATES = {
 };
 
 // Mốc tính tăng ca MusicBox: sau 02:30 (2 giờ 30 phút sáng)
-const MUSICBOX_OT_MINUTES = 2 * 60 + 30;
-
+const MUSICBOX_OT_MINUTES = 0;
 const PENDING_DOC_REF = db.collection("app_state").doc("pending_checkin");
 const SHIFTS_COL = db.collection("shifts");
 const RECORDS_COL = db.collection("records");
